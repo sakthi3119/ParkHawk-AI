@@ -1,174 +1,151 @@
 import argparse
-from collections import defaultdict
 from pathlib import Path
-import os
+
 import cv2
 import numpy as np
+import pickle
+import torch
 from shapely.geometry import Polygon
 from shapely.geometry.point import Point
 from ultralytics import YOLO
 from ultralytics.utils.files import increment_path
 from ultralytics.utils.plotting import Annotator, colors
-import pickle
 
-os.environ["KMP_DUPLICATE_LIB_OK"]="TRUE"
 
-track_history = defaultdict(list)
-counting_regions = []
 def regionconversion(region_path):
+    region_path = Path(region_path)
+    if not region_path.exists():
+        raise FileNotFoundError(f"Region file '{region_path}' does not exist.")
 
-    try:
-        regions = region_path
-        print(regions)
-        with open(regions, 'rb') as f:
-            parked_car_boxes = pickle.load(f)
-        i=1
-        # counting_regions=[]
-        for parked_car_box in parked_car_boxes:
-            # Assuming parked_car_box is a list of four points (x1, y1, x2, y2)
-            polygon_points = [(point[0], point[1]) for point in parked_car_box]  # Extract x, y coordinates
+    with region_path.open("rb") as region_file:
+        parked_car_boxes = pickle.load(region_file)
 
-            # Create a new region dictionary with appropriate data
-            new_region = {
-                "name": f"Parked Region {i}",  # Adjust name as needed
+    counting_regions = []
+    for index, parked_car_box in enumerate(parked_car_boxes, start=1):
+        polygon_points = [(int(point[0]), int(point[1])) for point in parked_car_box]
+        if len(polygon_points) < 3:
+            continue
+
+        counting_regions.append(
+            {
+                "name": f"Region {index}",
                 "polygon": Polygon(polygon_points),
-                "counts": 0,
-                "dragging": False,
-                "region_color": (255, 165, 0),
-                "text_color": (0, 0, 0),
+                "region_color": (0, 200, 0),
+                "text_color": (255, 255, 255),
             }
-            i+=1
-            # Append the new region to counting_regions
-            counting_regions.append(new_region)
+        )
 
-    except FileNotFoundError:
-        print("Error: 'regions.p' file not found. No parked car boxes loaded.")
-        current_region = None
     return counting_regions
 
-def run(source,region,overallcount,total):
-    device = 0
-    view_img = "true"
-    weights = "yolov8n.pt"
-    line_thickness = 2
-    track_thickness = 2
-    region_thickness = 2
-    exist_ok="true"
-    vid_frame_count = 0
-    counting_regions = region
 
-    # Check source path
-    if not Path(source).exists():
-        raise FileNotFoundError(f"Source path '{source}' does not exist.")
+def run(source, region, overallcount=0, total=None, weights="yolov8n.pt", show_window=True):
+    del overallcount
 
-    # Setup Model
-    model = YOLO(f"{weights}")
-    model.to("cuda") if device == "0" else model.to("cpu")
+    source_path = Path(source)
+    if not source_path.exists():
+        raise FileNotFoundError(f"Source path '{source_path}' does not exist.")
 
-    # Extract classes names
+    weights_path = Path(weights)
+    if not weights_path.exists():
+        raise FileNotFoundError(f"Model weights '{weights_path}' do not exist.")
+
+    counting_regions = list(region)
+    if not counting_regions:
+        raise ValueError("At least one parking region is required for detection.")
+
+    total = total or len(counting_regions)
+
+    model = YOLO(str(weights_path))
+    if torch.cuda.is_available():
+        model.to("cuda")
+
     names = model.model.names
 
-    # Video setup
-    videocapture = cv2.VideoCapture(source)
-    frame_width, frame_height = int(videocapture.get(3)), int(videocapture.get(4))
-    fps, fourcc = int(videocapture.get(5)), cv2.VideoWriter_fourcc(*"mp4v")
-    frame_width += 350
-    # Output setup
-    save_dir = increment_path(Path("ultralytics_rc_output") / "exp", exist_ok)
+    videocapture = cv2.VideoCapture(str(source_path))
+    if not videocapture.isOpened():
+        raise RuntimeError(f"Unable to open video source '{source_path}'.")
+
+    frame_width = int(videocapture.get(cv2.CAP_PROP_FRAME_WIDTH))
+    frame_height = int(videocapture.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    fps = videocapture.get(cv2.CAP_PROP_FPS) or 30.0
+    fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+
+    save_dir = increment_path(Path("ultralytics_rc_output") / "exp", exist_ok=False)
     save_dir.mkdir(parents=True, exist_ok=True)
-    video_writer = cv2.VideoWriter(str(save_dir / f"{Path(source).stem}.mp4"), fourcc, fps, (frame_width , frame_height))
-    # overallcount=0
+    output_path = save_dir / f"{source_path.stem}.mp4"
+    video_writer = cv2.VideoWriter(str(output_path), fourcc, fps, (frame_width, frame_height))
 
-    # Iterate over video frames
-    while videocapture.isOpened():
-        success, frame = videocapture.read()
-        if not success:
-            break
-        vid_frame_count += 1
+    try:
+        while videocapture.isOpened():
+            success, frame = videocapture.read()
+            if not success:
+                break
 
-        # Extract the results
-        results = model.track(frame , persist=True)
+            results = model(frame, verbose=False)
+            annotator = Annotator(frame, line_width=2, example=str(names))
+            occupied_region_ids = set()
 
-        if results[0].boxes.id is not None:
-            boxes = results[0].boxes.xyxy.cpu()
-            track_ids = results[0].boxes.id.int().cpu().tolist()
-            clss = results[0].boxes.cls.cpu().tolist()
+            boxes = results[0].boxes
+            if boxes is not None and len(boxes) > 0:
+                xyxy = boxes.xyxy.cpu()
+                classes = boxes.cls.int().cpu().tolist()
 
-            annotator = Annotator(frame, line_width=line_thickness, example=str(names))
+                for box, cls in zip(xyxy, classes):
+                    annotator.box_label(box, str(names[cls]), color=colors(cls, True))
+                    bbox_center = ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
 
-            for box, track_id, cls in zip(boxes, track_ids, clss):
-                annotator.box_label(box, str(names[cls]), color=colors(cls, True))
-                bbox_center = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2  # Bbox center
+                    for region_index, region_data in enumerate(counting_regions):
+                        if region_data["polygon"].contains(Point((bbox_center[0], bbox_center[1]))):
+                            occupied_region_ids.add(region_index)
 
-                track = track_history[track_id]  # Tracking Lines plot
-                track.append((float(bbox_center[0]), float(bbox_center[1])))
-                if len(track) > 30:
-                    track.pop(0)
-                points = np.hstack(track).astype(np.int32).reshape((-1, 1, 2))
-                cv2.polylines(frame, [points], isClosed=False, color=colors(cls, True), thickness=track_thickness)
+            occupied_count = len(occupied_region_ids)
+            summary = f"{occupied_count}/{total} occupied"
+            cv2.putText(frame, summary, (15, 45), cv2.FONT_HERSHEY_COMPLEX, 1.0, (255, 0, 0), 2)
 
-                # Check if detection inside region
-                for region in counting_regions:
+            for region_index, region_data in enumerate(counting_regions):
+                occupied = region_index in occupied_region_ids
+                region_color = (0, 0, 255) if occupied else (0, 200, 0)
+                polygon_coords = np.array(region_data["polygon"].exterior.coords, dtype=np.int32)
+                centroid_x = int(region_data["polygon"].centroid.x)
+                centroid_y = int(region_data["polygon"].centroid.y)
+                label = f"{region_data['name']} - {'Occupied' if occupied else 'Free'}"
 
-                    if region["polygon"].contains(Point((bbox_center[0], bbox_center[1]))):
-                        region["counts"] += 1
-                        overallcount +=1
-            # total = len(counting_regions)
-            print(overallcount)
-            x1=10
-            y1=55
-            string = str(overallcount)+"/"+str(total)
-            cv2.putText(frame, str(string), (x1, y1), cv2.FONT_HERSHEY_COMPLEX, 2.5, (255, 0, 0), 3)
-        # Draw regions (Polygons/Rectangles)
-        for region in counting_regions:
-            region_label = str(region["counts"])
-            region_color = region["region_color"]
-            region_text_color = region["text_color"]
-            region_name = str(region["name"])
-            polygon_coords = np.array(region["polygon"].exterior.coords, dtype=np.int32)
-            centroid_x, centroid_y = int(region["polygon"].centroid.x), int(region["polygon"].centroid.y)
-            text_size, _ = cv2.getTextSize(
-                region_name, cv2.FONT_HERSHEY_SIMPLEX, fontScale=0.7, thickness=line_thickness
-            )
-            text_x = centroid_x - text_size[0] // 2
-            text_y = centroid_y + text_size[1] // 2
-            cv2.rectangle(
-                frame,
-                (text_x - 5, text_y - text_size[1] - 5),
-                (text_x + text_size[0] + 5, text_y + 5),
-                region_color,
-                -1,
-            )
-            cv2.putText(
-                frame, region_name, (text_x, text_y), cv2.FONT_HERSHEY_SIMPLEX, 0.7, region_text_color, line_thickness
-            )
-            cv2.polylines(frame, [polygon_coords], isClosed=True, color=region_color, thickness=region_thickness)
+                text_size, _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.55, 2)
+                text_x = centroid_x - text_size[0] // 2
+                text_y = centroid_y + text_size[1] // 2
 
-        if view_img:
-            if vid_frame_count == 1:
-                cv2.namedWindow("Parking Pixel")
-                # cv2.setMouseCallback("Parking Pixel Region Counter Movable", mouse_callback)
-            cv2.imshow("Parking Pixel", frame)
+                cv2.rectangle(
+                    frame,
+                    (text_x - 6, text_y - text_size[1] - 6),
+                    (text_x + text_size[0] + 6, text_y + 6),
+                    region_color,
+                    -1,
+                )
+                cv2.putText(frame, label, (text_x, text_y), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 2)
+                cv2.polylines(frame, [polygon_coords], isClosed=True, color=region_color, thickness=2)
 
-        for region in counting_regions:  # Reinitialize count for each region
-            region["counts"] = 0
-        overallcount=0
+            video_writer.write(frame)
 
-        if cv2.waitKey(1) & 0xFF == ord("q"):
-            break
+            if show_window:
+                cv2.imshow("ParkHawk", frame)
+                if cv2.waitKey(1) & 0xFF == ord("q"):
+                    break
+    finally:
+        video_writer.release()
+        videocapture.release()
+        cv2.destroyAllWindows()
 
-    del vid_frame_count
-    video_writer.release()
-    videocapture.release()
-    cv2.destroyAllWindows()
+    return str(output_path)
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("region", type=str, help="region file path")
-    parser.add_argument("--source", type=str, help="video file path")
+    parser.add_argument("region", type=str, help="Region file path")
+    parser.add_argument("--source", type=str, required=True, help="Video file path")
+    parser.add_argument("--weights", type=str, default="yolov8n.pt", help="YOLO weights file")
+    parser.add_argument("--no-view", action="store_true", help="Disable the OpenCV preview window")
     args = parser.parse_args()
 
     region_source = regionconversion(args.region)
-    overallcount =0
-    total = len (region_source)
-    run(args.source, region_source, overallcount, total)
+    output = run(args.source, region_source, total=len(region_source), weights=args.weights, show_window=not args.no_view)
+    print(f"Output saved to {output}")

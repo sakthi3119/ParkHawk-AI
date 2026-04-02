@@ -1,0 +1,16 @@
+.kivy/
+.idea/
+__pycache__/
+*.py[cod]
+*.tmp
+*.log
+
+venv/
+.venv/
+env/
+
+ultralytics_rc_output/
+dist/
+build/
+
+*.p

@@ -1,0 +1,273 @@
+#:import dp kivy.metrics.dp
+#:import sp kivy.metrics.sp
+
+<SurfaceCard@BoxLayout>:
+    orientation: "vertical"
+    spacing: dp(18)
+    padding: dp(24)
+    canvas.before:
+        Color:
+            rgba: 0.08, 0.10, 0.14, 0.98
+        RoundedRectangle:
+            pos: self.pos
+            size: self.size
+            radius: [dp(28)]
+        Color:
+            rgba: 0.18, 0.22, 0.30, 1
+        Line:
+            width: 1.1
+            rounded_rectangle: (self.x, self.y, self.width, self.height, dp(28))
+
+<ActionButtonPrimary@Button>:
+    background_normal: ""
+    background_down: ""
+    background_color: 0, 0, 0, 0
+    border: 0, 0, 0, 0
+    font_name: app.body_font_bold
+    font_size: sp(17)
+    color: (0.74, 0.79, 0.87, 1) if self.disabled else (1, 1, 1, 1)
+    size_hint_y: None
+    height: dp(62)
+    canvas.before:
+        Color:
+            rgba: (0.10, 0.12, 0.16, 0.35) if self.disabled else (0.07, 0.34, 0.93, 0.28)
+        RoundedRectangle:
+            pos: self.x, self.y - dp(5)
+            size: self.width, self.height
+            radius: [dp(22)]
+        Color:
+            rgba: (0.16, 0.18, 0.22, 0.92) if self.disabled else ((0.08, 0.38, 0.93, 1) if self.state == "down" else (0.11, 0.45, 1, 1))
+        RoundedRectangle:
+            pos: self.pos
+            size: self.size
+            radius: [dp(22)]
+
+<ActionButtonSecondary@Button>:
+    background_normal: ""
+    background_down: ""
+    background_color: 0, 0, 0, 0
+    border: 0, 0, 0, 0
+    font_name: app.body_font_bold
+    font_size: sp(17)
+    color: (0.44, 0.49, 0.58, 1) if self.disabled else (0.93, 0.96, 1, 1)
+    size_hint_y: None
+    height: dp(62)
+    canvas.before:
+        Color:
+            rgba: 0.03, 0.04, 0.07, 0.60
+        RoundedRectangle:
+            pos: self.x, self.y - dp(4)
+            size: self.width, self.height
+            radius: [dp(22)]
+        Color:
+            rgba: (0.12, 0.14, 0.18, 0.94) if self.disabled else ((0.12, 0.15, 0.20, 1) if self.state == "down" else (0.13, 0.15, 0.20, 0.98))
+        RoundedRectangle:
+            pos: self.pos
+            size: self.size
+            radius: [dp(22)]
+        Color:
+            rgba: (0.19, 0.21, 0.26, 1) if self.disabled else (0.24, 0.29, 0.38, 1)
+        Line:
+            width: 1.05
+            rounded_rectangle: (self.x, self.y, self.width, self.height, dp(22))
+
+<MyWidget>:
+    canvas.before:
+        Color:
+            rgba: 0.04, 0.05, 0.08, 1
+        Rectangle:
+            pos: self.pos
+            size: self.size
+        Color:
+            rgba: 0.05, 0.18, 0.40, 0.30
+        Ellipse:
+            pos: self.width * 0.56, self.height * 0.45
+            size: dp(620), dp(620)
+        Color:
+            rgba: 0.04, 0.10, 0.22, 0.38
+        Ellipse:
+            pos: self.width * -0.10, self.height * 0.62
+            size: dp(500), dp(500)
+
+    BoxLayout:
+        orientation: "horizontal" if root.width > dp(1160) else "vertical"
+        spacing: dp(22)
+        padding: dp(24)
+        size_hint: 0.95, 0.93
+        pos_hint: {"center_x": 0.5, "center_y": 0.5}
+
+        SurfaceCard:
+            size_hint_x: 0.64 if root.width > dp(1160) else 1
+
+            Label:
+                text: "PARKHAWK"
+                font_name: app.body_font_bold
+                font_size: sp(13)
+                color: 0.40, 0.72, 1, 1
+                size_hint_y: None
+                height: dp(18)
+                halign: "left"
+                valign: "middle"
+                text_size: self.width, self.height
+
+            Label:
+                text: "Smart parking occupancy"
+                font_name: app.title_font or app.body_font_bold
+                font_size: sp(34)
+                color: 0.97, 0.98, 1, 1
+                size_hint_y: None
+                height: dp(48)
+                halign: "left"
+                valign: "middle"
+                text_size: self.width, self.height
+
+            Label:
+                text: "Preview the lot, mark the spaces, and run detection."
+                font_name: app.body_font
+                font_size: sp(15)
+                color: 0.63, 0.70, 0.79, 1
+                size_hint_y: None
+                height: dp(22)
+                halign: "left"
+                valign: "middle"
+                text_size: self.width, self.height
+
+            FloatLayout:
+                size_hint_y: 1
+                canvas.before:
+                    Color:
+                        rgba: 0.02, 0.03, 0.05, 1
+                    RoundedRectangle:
+                        pos: self.pos
+                        size: self.size
+                        radius: [dp(24)]
+                    Color:
+                        rgba: 0.21, 0.27, 0.37, 1
+                    Line:
+                        width: 1.1
+                        rounded_rectangle: (self.x, self.y, self.width, self.height, dp(24))
+
+                Image:
+                    source: root.preview_image_source
+                    fit_mode: "cover"
+                    size_hint: 1, 1
+                    pos_hint: {"x": 0, "y": 0}
+
+                BoxLayout:
+                    orientation: "vertical"
+                    spacing: dp(6)
+                    padding: dp(18)
+                    size_hint: 1, None
+                    height: dp(120)
+                    pos_hint: {"x": 0, "y": 0}
+                    canvas.before:
+                        Color:
+                            rgba: 0.01, 0.02, 0.04, 0.76
+                        RoundedRectangle:
+                            pos: self.pos
+                            size: self.size
+                            radius: [0, 0, dp(24), dp(24)]
+
+                    Label:
+                        text: root.video_name
+                        font_name: app.body_font_bold
+                        font_size: sp(22)
+                        color: 1, 1, 1, 1
+                        size_hint_y: None
+                        height: dp(30)
+                        shorten: True
+                        halign: "left"
+                        valign: "middle"
+                        text_size: self.width, self.height
+
+                    Label:
+                        text: root.region_name if root.has_region_file else "No region layout saved yet"
+                        font_name: app.body_font
+                        font_size: sp(13)
+                        color: 0.76, 0.82, 0.90, 1
+                        size_hint_y: None
+                        height: dp(20)
+                        shorten: True
+                        halign: "left"
+                        valign: "middle"
+                        text_size: self.width, self.height
+
+                    Label:
+                        text: "Latest output: " + root.output_name
+                        font_name: app.body_font
+                        font_size: sp(13)
+                        color: 0.48, 0.73, 1, 1
+                        size_hint_y: None
+                        height: dp(20)
+                        shorten: True
+                        halign: "left"
+                        valign: "middle"
+                        text_size: self.width, self.height
+
+        SurfaceCard:
+            size_hint_x: 0.36 if root.width > dp(1160) else 1
+            spacing: dp(16)
+
+            Widget:
+                size_hint_y: 0.14
+
+            Label:
+                text: "ParkHawk"
+                font_name: app.title_font or app.body_font_bold
+                font_size: sp(30)
+                color: 1, 1, 1, 1
+                size_hint_y: None
+                height: dp(42)
+                halign: "center"
+                valign: "middle"
+                text_size: self.width, self.height
+
+            Label:
+                text: "Four actions. Nothing extra."
+                font_name: app.body_font
+                font_size: sp(14)
+                color: 0.61, 0.68, 0.77, 1
+                size_hint_y: None
+                height: dp(22)
+                halign: "center"
+                valign: "middle"
+                text_size: self.width, self.height
+
+            Widget:
+                size_hint_y: 0.05
+
+            ActionButtonPrimary:
+                text: "Select Video"
+                on_press: root.select_video()
+
+            ActionButtonSecondary:
+                text: "Open Region Studio"
+                disabled: not root.has_video
+                on_press: root.set_region()
+
+            ActionButtonPrimary:
+                text: "Run Detection"
+                disabled: not root.has_region_file
+                on_press: root.detect()
+
+            ActionButtonSecondary:
+                text: "Reset Session"
+                disabled: not root.has_video
+                on_press: root.reset_process()
+
+            Widget:
+                size_hint_y: 0.10
+
+            Label:
+                text: root.status_text
+                font_name: app.body_font
+                font_size: sp(14)
+                color: 0.72, 0.78, 0.87, 1
+                size_hint_y: None
+                height: dp(68)
+                halign: "center"
+                valign: "middle"
+                text_size: self.width, self.height
+
+            Widget:
+                size_hint_y: 0.11
